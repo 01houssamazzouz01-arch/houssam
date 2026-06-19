@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>لعبة الثعبان</title>
+    <style>
+        body {
+            background-color: #2c3e50;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none; /* منع التكبير والتصغير */
+        }
+        h1 { margin: 10px 0; font-size: 24px; }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        canvas {
+            background-color: #ecf0f1;
+            border-radius: 4px;
+            display: block;
+        }
+        #score-board {
+            font-size: 20px;
+            margin-bottom: 10px;
+            background: #34495e;
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+        #start-btn, #restart-btn {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 15px 30px;
+            font-size: 18px;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            display: none;
+            z-index: 10;
+        }
+        #controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 60px 60px 60px;
+            grid-gap: 10px;
+        }
+        .ctrl-btn {
+            width: 60px;
+            height: 60px;
+            background: #34495e;
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .ctrl-btn:active { background: #1abc9c; }
+        #up { grid-column: 2; }
+        #left { grid-column: 1; grid-row: 2; }
+        #down { grid-column: 2; grid-row: 2; }
+        #right { grid-column: 3; grid-row: 2; }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">النتيجة: <span id="score">0</span></div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="300" height="300"></canvas>
+        <button id="start-btn" onclick="startGame()">ابدأ اللعب</button>
+        <button id="restart-btn" onclick="resetGame()">إعادة اللعب</button>
+    </div>
+
+    <!-- أزرار التحكم للموبايل -->
+    <div id="controls">
+        <button class="ctrl-btn" id="up" ontouchstart="changeDirection('up')" onmousedown="changeDirection('up')">▲</button>
+        <button class="ctrl-btn" id="left" ontouchstart="changeDirection('left')" onmousedown="changeDirection('left')">◀</button>
+        <button class="ctrl-btn" id="down" ontouchstart="changeDirection('down')" onmousedown="changeDirection('down')">▼</button>
+        <button class="ctrl-btn" id="right" ontouchstart="changeDirection('right')" onmousedown="changeDirection('right')">▶</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const startBtn = document.getElementById("start-btn");
+        const restartBtn = document.getElementById("restart-btn");
+
+        const box = 15; // حجم المربع
+        const canvasSize = 300;
+        
+        let snake = [];
+        let food = {};
+        let score = 0;
+        let d;
+        let game;
+        let isGameRunning = false;
+
+        // إظهار زر البدء في البداية
+        startBtn.style.display = "block";
+
+        function draw() {
+            // خلفية اللوحة
+            ctx.fillStyle = "#ecf0f1";
+            ctx.fillRect(0, 0, canvasSize, canvasSize);
+
+            // رسم الثعبان
+            for (let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#27ae60" : "#2ecc71"; // الرأس أخضر غامق
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                
+                ctx.strokeStyle = "#2c3e50";
+                ctx.strokeRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            // رسم الطعام
+            ctx.fillStyle = "#e74c3c";
+            ctx.fillRect(food.x, food.y, box, box);
+
+            // موقع الرأس القديم
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            // الحركة
+            if (d == "LEFT") snakeX -= box;
+            if (d == "UP") snakeY -= box;
+            if (d == "RIGHT") snakeX += box;
+            if (d == "DOWN") snakeY += box;
+
+            // إذا أكل الثعبان الطعام
+            if (snakeX == food.x && snakeY == food.y) {
+                score++;
+                scoreElement.innerHTML = score;
+                food = {
+                    x: Math.floor(Math.random() * (canvasSize/box)) * box,
+                    y: Math.floor(Math.random() * (canvasSize/box)) * box
+                };
+            } else {
+                // حذف الذيل
+                snake.pop();
+            }
+
+            // قواعد الخسارة
+            let newHead = { x: snakeX, y: snakeY };
+
+            if (snakeX < 0 || snakeX >= canvasSize || snakeY < 0 || snakeY >= canvasSize || collision(newHead, snake)) {
+                clearInterval(game);
+                isGameRunning = false;
+                restartBtn.style.display = "block";
+                return;
+            }
+
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x == array[i].x && head.y == array[i].y) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function startGame() {
+            startBtn.style.display = "none";
+            resetGameLogic();
+            isGameRunning = true;
+            game = setInterval(draw, 100); // سرعة اللعبة
+        }
+
+        function resetGame() {
+            restartBtn.style.display = "none";
+            resetGameLogic();
+            isGameRunning = true;
+            game = setInterval(draw, 100);
+        }
+
+        function resetGameLogic() {
+            snake = [];
+            snake[0] = { x: 9 * box, y: 10 * box };
+            score = 0;
+            scoreElement.innerHTML = score;
+            d = undefined; // الثعبان لا يتحرك حتى يتم اختيار اتجاه
+            food = {
+                x: Math.floor(Math.random() * (canvasSize/box)) * box,
+                y: Math.floor(Math.random() * (canvasSize/box)) * box
+            };
+        }
+
+        function changeDirection(direction) {
+            if (!isGameRunning) return;
+            
+            if (direction == "left" && d != "RIGHT") d = "LEFT";
+            if (direction == "up" && d != "DOWN") d = "UP";
+            if (direction == "right" && d != "LEFT") d = "RIGHT";
+            if (direction == "down" && d != "UP") d = "DOWN";
+        }
+
+        // التحكم بالكيبورد
+        document.addEventListener("keydown", direction);
+        function direction(event) {
+            if (!isGameRunning) return;
+            let key = event.keyCode;
+            if (key == 37 && d != "RIGHT") d = "LEFT";
+            else if (key == 38 && d != "DOWN") d = "UP";
+            else if (key == 39 && d != "LEFT") d = "RIGHT";
+            else if (key == 40 && d != "UP") d = "DOWN";
+        }
+    </script>
+</body>
+</html>
